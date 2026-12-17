@@ -1,0 +1,636 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.MainTab
+import com.example.ui.MainViewModel
+import com.example.ui.QuickExplanation
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.stringsFor
+import com.example.ui.screens.FirstLaunchThemeDialog
+import com.example.ui.screens.LanguagePickerDialog
+import com.example.ui.screens.ResponsibilitiesScreen
+import com.example.ui.screens.ScannerScreen
+import com.example.ui.screens.ThemeSettingsSheet
+import com.example.ui.theme.AmanShieldTheme
+import com.example.ui.theme.ThemePreferences
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val viewModel: MainViewModel = viewModel()
+            val themePrefs by viewModel.themePreferences.collectAsStateWithLifecycle(ThemePreferences())
+            val layoutDir = if (themePrefs.language.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+            val appStrings = stringsFor(themePrefs.language)
+
+            CompositionLocalProvider(
+                LocalLayoutDirection provides layoutDir,
+                LocalAppStrings provides appStrings
+            ) {
+                AmanShieldTheme(
+                    palette = themePrefs.palette,
+                    themeMode = themePrefs.mode
+                ) {
+                    AmanShieldApp(viewModel = viewModel, themePrefs = themePrefs)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AmanShieldApp(
+    viewModel: MainViewModel,
+    themePrefs: ThemePreferences
+) {
+    val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+    val scannerState by viewModel.scannerState.collectAsStateWithLifecycle()
+    val filteredApps by viewModel.filteredApps.collectAsStateWithLifecycle()
+    val filterCounts by viewModel.filterCounts.collectAsStateWithLifecycle()
+    val showGrantedOnlyInApps by viewModel.showGrantedOnlyInApps.collectAsStateWithLifecycle()
+    val selectedPermissionFilter by viewModel.selectedPermissionFilter.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val expandedPackages by viewModel.expandedPackages.collectAsStateWithLifecycle()
+    val expandedPermissions by viewModel.expandedPermissions.collectAsStateWithLifecycle()
+
+    val responsibilityGroups by viewModel.responsibilityGroups.collectAsStateWithLifecycle()
+    val showGrantedOnlyInResponsibilities by viewModel.showGrantedOnlyInResponsibilities.collectAsStateWithLifecycle()
+    val respSearchQuery by viewModel.respSearchQuery.collectAsStateWithLifecycle()
+    val expandedResponsibilities by viewModel.expandedResponsibilities.collectAsStateWithLifecycle()
+
+    val activeExplanation by viewModel.activeExplanation.collectAsStateWithLifecycle()
+    val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
+
+    val strings = LocalAppStrings.current
+    var showThemeSheet by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    var showManualTour by remember { mutableStateOf(false) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        var wasPaused = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> wasPaused = true
+                Lifecycle.Event.ON_RESUME -> {
+                    if (wasPaused) {
+                        wasPaused = false
+                        viewModel.startScan()
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(feedbackMessage) {
+        val msg = feedbackMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.clearFeedback()
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        topBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+            ) {
+                AmanShieldTopHeader(
+                    isScanning = scannerState.isScanning,
+                    onRefresh = { viewModel.startScan() },
+                    onOpenGuide = { showManualTour = true },
+                    onOpenLanguagePicker = { showLanguageDialog = true },
+                    onOpenThemeSettings = { showThemeSheet = true }
+                )
+
+                PrimaryTabRow(
+                    selectedTabIndex = selectedTab.ordinal,
+                    containerColor = MaterialTheme.colorScheme.surface
+                ) {
+                    Tab(
+                        selected = selectedTab == MainTab.APPS,
+                        onClick = { viewModel.selectTab(MainTab.APPS) },
+                        text = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Apps,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(strings.tabByApps)
+                            }
+                        },
+                        modifier = Modifier.testTag("tab_apps")
+                    )
+                    Tab(
+                        selected = selectedTab == MainTab.RESPONSIBILITIES,
+                        onClick = { viewModel.selectTab(MainTab.RESPONSIBILITIES) },
+                        text = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AdminPanelSettings,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(strings.tabByResponsibilities)
+                            }
+                        },
+                        modifier = Modifier.testTag("tab_responsibilities")
+                    )
+                }
+
+                if (scannerState.isScanning) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        when (selectedTab) {
+            MainTab.APPS -> {
+                ScannerScreen(
+                    scannerState = scannerState,
+                    filteredApps = filteredApps,
+                    filterCounts = filterCounts,
+                    showGrantedOnly = showGrantedOnlyInApps,
+                    selectedPermissionFilter = selectedPermissionFilter,
+                    searchQuery = searchQuery,
+                    expandedPackages = expandedPackages,
+                    expandedPermissions = expandedPermissions,
+                    onToggleGrantedOnly = viewModel::toggleGrantedOnlyInApps,
+                    onPermissionFilterSelected = viewModel::selectPermissionFilter,
+                    onSearchQueryChange = viewModel::updateSearchQuery,
+                    onToggleExpandApp = viewModel::toggleAppExpanded,
+                    onToggleExpandPermission = viewModel::togglePermissionExpanded,
+                    onToggleTrustApp = viewModel::toggleTrustApp,
+                    onShowExplanation = viewModel::showExplanation,
+                    onScanNow = viewModel::startScan,
+                    modifier = Modifier.padding(innerPadding)
+                )
+            }
+            MainTab.RESPONSIBILITIES -> {
+                ResponsibilitiesScreen(
+                    groups = responsibilityGroups,
+                    showGrantedOnly = showGrantedOnlyInResponsibilities,
+                    searchQuery = respSearchQuery,
+                    expandedCategories = expandedResponsibilities,
+                    onToggleGrantedOnly = viewModel::toggleGrantedOnlyInResponsibilities,
+                    onSearchQueryChange = viewModel::updateRespSearchQuery,
+                    onToggleExpandCategory = viewModel::toggleExpandResponsibility,
+                    onShowExplanation = viewModel::showExplanation,
+                    modifier = Modifier.padding(innerPadding)
+                )
+            }
+        }
+    }
+
+    val currentExplanation = activeExplanation
+    if (currentExplanation != null) {
+        QuickExplanationDialog(
+            explanation = currentExplanation,
+            onDismiss = viewModel::dismissExplanation
+        )
+    }
+
+    if (themePrefs.isLoaded && !themePrefs.hasSelectedInitialTheme) {
+        FirstLaunchThemeDialog(
+            currentPalette = themePrefs.palette,
+            currentMode = themePrefs.mode,
+            currentLanguage = themePrefs.language,
+            onSelectPalette = viewModel::setColorPalette,
+            onSelectMode = viewModel::setThemeMode,
+            onSelectLanguage = viewModel::setLanguage,
+            onConfirm = viewModel::completeInitialThemeSelection
+        )
+    } else if (themePrefs.isLoaded && themePrefs.hasSelectedInitialTheme && (!themePrefs.hasSeenQuickTour || showManualTour)) {
+        QuickTourDialog(
+            onFinish = {
+                showManualTour = false
+                if (!themePrefs.hasSeenQuickTour) {
+                    viewModel.completeQuickTour()
+                }
+            }
+        )
+    }
+
+    if (showLanguageDialog) {
+        LanguagePickerDialog(
+            currentLanguage = themePrefs.language,
+            onSelectLanguage = viewModel::setLanguage,
+            onDismiss = { showLanguageDialog = false }
+        )
+    }
+
+    if (showThemeSheet) {
+        ThemeSettingsSheet(
+            currentPalette = themePrefs.palette,
+            currentMode = themePrefs.mode,
+            currentLanguage = themePrefs.language,
+            onSelectPalette = viewModel::setColorPalette,
+            onSelectMode = viewModel::setThemeMode,
+            onSelectLanguage = viewModel::setLanguage,
+            onDismiss = { showThemeSheet = false }
+        )
+    }
+}
+
+@Composable
+private fun QuickExplanationDialog(
+    explanation: QuickExplanation,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text(
+                text = explanation.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Text(
+                text = explanation.body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+            ) {
+                Text(LocalAppStrings.current.gotItButton)
+            }
+        }
+    )
+}
+
+@Composable
+private fun AmanShieldTopHeader(
+    isScanning: Boolean,
+    onRefresh: () -> Unit,
+    onOpenGuide: () -> Unit,
+    onOpenLanguagePicker: () -> Unit,
+    onOpenThemeSettings: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = CircleShape,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Shield,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Column {
+                Text(
+                    text = strings.appTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Text(
+                    text = strings.offlinePrivacyBadge,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onRefresh,
+                enabled = !isScanning,
+                modifier = Modifier.testTag("refresh_scan_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = strings.refreshScanDesc
+                )
+            }
+            IconButton(
+                onClick = onOpenGuide,
+                modifier = Modifier.testTag("protection_guide_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.HelpOutline,
+                    contentDescription = strings.quickGuideDesc
+                )
+            }
+            IconButton(
+                onClick = onOpenLanguagePicker,
+                modifier = Modifier.testTag("language_settings_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Language,
+                    contentDescription = strings.languageButtonDesc
+                )
+            }
+            IconButton(
+                onClick = onOpenThemeSettings,
+                modifier = Modifier.testTag("theme_settings_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Palette,
+                    contentDescription = strings.themeSettingsDesc
+                )
+            }
+        }
+    }
+}
+
+private data class QuickTourStep(
+    val icon: ImageVector,
+    val title: String,
+    val description: String,
+    val tip: String
+)
+
+@Composable
+private fun QuickTourDialog(onFinish: () -> Unit) {
+    val strings = LocalAppStrings.current
+    val steps = remember(strings.language) {
+        listOf(
+            QuickTourStep(
+                icon = Icons.Filled.Security,
+                title = strings.tourStep1Title,
+                description = strings.tourStep1Desc,
+                tip = strings.tourStep1Tip
+            ),
+            QuickTourStep(
+                icon = Icons.Filled.FilterList,
+                title = strings.tourStep2Title,
+                description = strings.tourStep2Desc,
+                tip = strings.tourStep2Tip
+            ),
+            QuickTourStep(
+                icon = Icons.Filled.KeyboardArrowDown,
+                title = strings.tourStep3Title,
+                description = strings.tourStep3Desc,
+                tip = strings.tourStep3Tip
+            )
+        )
+    }
+
+    var currentStep by remember { mutableIntStateOf(0) }
+    val step = steps[currentStep]
+
+    AlertDialog(
+        onDismissRequest = onFinish,
+        title = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = CircleShape,
+                    modifier = Modifier.size(56.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = step.icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = step.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = step.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center
+                )
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = step.tip,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    steps.indices.forEach { index ->
+                        val active = index == currentStep
+                        Box(
+                            modifier = Modifier
+                                .height(8.dp)
+                                .width(if (active) 24.dp else 8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                    }
+                                )
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (currentStep > 0) {
+                        OutlinedButton(
+                            onClick = { currentStep -= 1 },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("tour_prev_button")
+                        ) {
+                            Text(strings.tourPrev)
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            if (currentStep < steps.lastIndex) {
+                                currentStep += 1
+                            } else {
+                                onFinish()
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("tour_next_button")
+                    ) {
+                        Text(if (currentStep < steps.lastIndex) strings.tourNext else strings.tourFinish)
+                    }
+                }
+
+                if (currentStep < steps.lastIndex) {
+                    TextButton(
+                        onClick = onFinish,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("tour_skip_button")
+                    ) {
+                        Text(strings.tourSkip)
+                    }
+                }
+            }
+        }
+    )
+}
