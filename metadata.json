@@ -1,5 +1,5 @@
 {
-  "name": "دعوة خير",
+  "name": "فحص الصلاحيات",
   "description": "تطبيق حماية بسيط وواضح لفحص التطبيقات المثبتة وكشف مخاطر الاحتيال المالي وصلاحيات الوصول الخطرة.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

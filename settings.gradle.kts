@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "DawatKhayr"
+rootProject.name = "PermissionsScanner"
 
 include(":app")

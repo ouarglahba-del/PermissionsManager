@@ -3,37 +3,37 @@ package com.example.scanner
 import com.example.ui.i18n.AppLanguage
 
 enum class PermissionFilter(val label: String, val simpleExplanation: String) {
+    RISKY_ONLY(
+        label = "الخطرة",
+        simpleExplanation = "يعرض التطبيقات الخطيرة أو التي تحتاج مراجعة (بما فيها التحكم بالشاشة) حسب وضع الفلترة المختار."
+    ),
     ALL(
         label = "الكل",
         simpleExplanation = "يعرض جميع التطبيقات التي يغطيها الفحص الحالي."
-    ),
-    RISKY_ONLY(
-        label = "الخطرة أولاً",
-        simpleExplanation = "يعرض فقط التطبيقات المصنّفة خطيرة أو تحتاج لمراجعة بسبب صلاحياتها."
     ),
     ACCESSIBILITY(
         label = "التحكم بالشاشة",
         simpleExplanation = "أخطر صلاحية في الهاتف: تتيح قراءة كل الشاشة والضغط على الأزرار والتحكم بالهاتف عن بُعد. خطر جداً إن لم تكن على ثقة تامة بالتطبيق."
     ),
-    SMS(
-        label = "الرسائل (SMS)",
-        simpleExplanation = "تطبيقات تطلب قراءة أو استقبال أو إرسال رسائلك النصية القصيرة."
+    DEVICE_ADMIN(
+        label = "مدير الهاتف",
+        simpleExplanation = "تطبيقات تملك صلاحية مدير الجهاز ويصعب حذفها قبل إيقاف الصلاحية."
     ),
     OVERLAY(
         label = "الظهور فوق التطبيقات",
         simpleExplanation = "تطبيقات تطلب الظهور كنافذة فوق بقية التطبيقات الأخرى."
     ),
-    INSTALL_PACKAGES(
-        label = "تثبيت برامج",
-        simpleExplanation = "تطبيقات تطلب السماح لها بتثبيت برامج إضافية على الهاتف."
+    SMS(
+        label = "الرسائل (SMS)",
+        simpleExplanation = "تطبيقات تطلب قراءة أو استقبال أو إرسال رسائلك النصية القصيرة."
     ),
     NOTIFICATIONS(
         label = "قراءة الإشعارات",
         simpleExplanation = "تطبيقات تقرأ إشعاراتك الواردة مثل رموز التحقق والرسائل."
     ),
-    DEVICE_ADMIN(
-        label = "مدير الهاتف",
-        simpleExplanation = "تطبيقات تملك صلاحية مدير الجهاز ويصعب حذفها قبل إيقاف الصلاحية."
+    INSTALL_PACKAGES(
+        label = "تثبيت برامج",
+        simpleExplanation = "تطبيقات تطلب السماح لها بتثبيت برامج إضافية على الهاتف."
     ),
     CAMERA_MIC(
         label = "الكاميرا والصوت",
@@ -667,17 +667,18 @@ object PermissionCatalog {
         val rawSet = relevant.map { it.rawName }.toSet()
         val matched = mutableSetOf<PermissionFilter>()
 
+        val hasAccessibilityInScope = hasAccessibilityEnabled || PSEUDO_ACCESSIBILITY in rawSet
         val hasAnyRelevantSensitiveOrCritical = relevant.any { it.severity != PermissionSeverity.NORMAL }
         if (!onlyGranted || hasAnyRelevantSensitiveOrCritical || hasAccessibilityEnabled || hasDeviceAdminEnabled || hasNotificationListenerEnabled) {
             matched += PermissionFilter.ALL
         }
 
-        if (riskLevel == RiskLevel.CRITICAL || riskLevel == RiskLevel.WARNING) {
+        if (riskLevel == RiskLevel.CRITICAL || riskLevel == RiskLevel.WARNING || hasAccessibilityInScope) {
             if (!onlyGranted || hasAnyRelevantSensitiveOrCritical || hasAccessibilityEnabled || hasDeviceAdminEnabled || hasNotificationListenerEnabled) {
                 matched += PermissionFilter.RISKY_ONLY
             }
         }
-        if (hasAccessibilityEnabled || PSEUDO_ACCESSIBILITY in rawSet) {
+        if (hasAccessibilityInScope) {
             matched += PermissionFilter.ACCESSIBILITY
         }
         if (rawSet.any {

@@ -399,11 +399,14 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `app is renamed to dawat khayr and github release parser detects optional and mandatory updates`() {
+    fun `app is renamed to permissions scanner and github release parser detects optional and mandatory updates`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("دعوة خير", context.getString(R.string.app_name))
-        assertEquals("دعوة خير", stringsFor(AppLanguage.ARABIC).appTitle)
-        assertEquals("Dawat Khayr", stringsFor(AppLanguage.ENGLISH).appTitle)
+        assertEquals("فحص الصلاحيات", context.getString(R.string.app_name))
+        assertEquals("فحص الصلاحيات", stringsFor(AppLanguage.ARABIC).appTitle)
+        assertEquals("Permissions Scanner", stringsFor(AppLanguage.ENGLISH).appTitle)
+        assertEquals("Contrôle des accès", stringsFor(AppLanguage.FRENCH).appTitle)
+        assertEquals("1.1", BuildConfig.VERSION_NAME)
+        assertEquals(2, BuildConfig.VERSION_CODE)
         assertEquals(
             "https://github.com/ouarglahba-del/PermissionsManager/releases",
             GithubReleaseChecker.RELEASES_PAGE_URL
@@ -465,5 +468,73 @@ class ExampleRobolectricTest {
             "فلترة حسب الصلاحيات التي سمحت بها والتي لم تسمح بها",
             arStrings.allPermissionsToggleLabel
         )
+
+        assertEquals(PermissionFilter.RISKY_ONLY, PermissionFilter.entries.first())
+        assertEquals("الخطرة", PermissionFilter.RISKY_ONLY.label)
+
+        val ungrantedAccessibilityRisk = RiskScannerEngine.evaluateRisk(
+            language = AppLanguage.ARABIC,
+            installOrigin = InstallOrigin.OFFICIAL_STORE,
+            isWhitelisted = false,
+            hasAccessibility = false,
+            hasAccessibilityDeclared = true
+        )
+        assertEquals(RiskLevel.WARNING, ungrantedAccessibilityRisk.riskLevel)
+        assertTrue(ungrantedAccessibilityRisk.signals.any { it.id == "accessibility_declared" })
+
+        val ungrantedAccPerms = PermissionCatalog.buildAppPermissions(
+            requestedPermissions = emptyList(),
+            grantStates = emptyList(),
+            hasAccessibilityEnabled = false,
+            hasDeviceAdminEnabled = false,
+            hasNotificationListenerEnabled = false,
+            hasAccessibilityDeclared = true
+        )
+        val ungrantedAccAllFilters = PermissionCatalog.computeMatchingFilters(
+            permissions = ungrantedAccPerms,
+            riskLevel = ungrantedAccessibilityRisk.riskLevel,
+            installOrigin = InstallOrigin.OFFICIAL_STORE,
+            hasAccessibilityEnabled = false,
+            hasDeviceAdminEnabled = false,
+            hasNotificationListenerEnabled = false,
+            onlyGranted = false
+        )
+        assertTrue(PermissionFilter.RISKY_ONLY in ungrantedAccAllFilters)
+        assertTrue(PermissionFilter.ACCESSIBILITY in ungrantedAccAllFilters)
+
+        assertEquals(
+            "https://raw.githubusercontent.com/ouarglahba-del/PermissionsManager/main/update.json",
+            GithubReleaseChecker.UPDATE_CONFIG_URL
+        )
+
+        val configJson = """
+            {
+              "latest_version": "1.2",
+              "mandatory": true,
+              "title": "تحديث مهم",
+              "notes": "تحسينات أمنية مهمة",
+              "download_url": "https://github.com/ouarglahba-del/PermissionsManager/releases/tag/v1.2"
+            }
+        """.trimIndent()
+        val parsedConfig = GithubReleaseChecker.parseUpdateConfigJson(configJson, "1.0")
+        assertNotNull(parsedConfig)
+        assertTrue(parsedConfig!!.isUpdateAvailable)
+        assertTrue(parsedConfig.isMandatory)
+        assertEquals("1.2", parsedConfig.latestVersion)
+        assertEquals(
+            "https://github.com/ouarglahba-del/PermissionsManager/releases/tag/v1.2",
+            parsedConfig.releaseUrl
+        )
+
+        val unsafeConfigJson = """
+            {
+              "latest_version": "1.1",
+              "mandatory": false,
+              "download_url": "javascript:alert(1)"
+            }
+        """.trimIndent()
+        val parsedSafeFallback = GithubReleaseChecker.parseUpdateConfigJson(unsafeConfigJson, "1.0")
+        assertNotNull(parsedSafeFallback)
+        assertEquals(GithubReleaseChecker.RELEASES_PAGE_URL, parsedSafeFallback!!.releaseUrl)
     }
 }

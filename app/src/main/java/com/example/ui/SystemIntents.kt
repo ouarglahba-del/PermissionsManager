@@ -114,7 +114,12 @@ object SystemIntents {
     }
 
     fun openUrlInBrowser(context: Context, url: String): Boolean {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        val trimmed = url.trim()
+        val lower = trimmed.lowercase()
+        if (!lower.startsWith("https://") && !lower.startsWith("http://")) {
+            return false
+        }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trimmed)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return runCatching { context.startActivity(intent) }.isSuccess

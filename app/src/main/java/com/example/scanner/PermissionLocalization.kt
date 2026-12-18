@@ -10,7 +10,7 @@ object PermissionLocalization {
         AppLanguage.ARABIC -> filter.label
         AppLanguage.ENGLISH -> when (filter) {
             PermissionFilter.ALL -> "All"
-            PermissionFilter.RISKY_ONLY -> "Risky First"
+            PermissionFilter.RISKY_ONLY -> "Risky"
             PermissionFilter.ACCESSIBILITY -> "Screen Control"
             PermissionFilter.SMS -> "SMS Messages"
             PermissionFilter.OVERLAY -> "Display Over Apps"

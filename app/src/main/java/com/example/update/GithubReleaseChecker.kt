@@ -30,6 +30,8 @@ object GithubReleaseChecker {
     const val REPO_URL = "https://github.com/$REPO_OWNER/$REPO_NAME"
     const val RELEASES_PAGE_URL = "$REPO_URL/releases"
     const val LATEST_RELEASE_PAGE_URL = "$REPO_URL/releases/latest"
+    const val UPDATE_CONFIG_URL =
+        "https://raw.githubusercontent.com/$REPO_OWNER/$REPO_NAME/main/update.json"
     const val LATEST_RELEASE_API_URL =
         "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
 
@@ -49,22 +51,77 @@ object GithubReleaseChecker {
     suspend fun fetchLatestRelease(
         currentVersion: String = BuildConfig.VERSION_NAME
     ): AppUpdateInfo? = withContext(Dispatchers.IO) {
-        runCatching {
-            val connection = (URL(LATEST_RELEASE_API_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 5000
-                readTimeout = 5000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "DawatKhayr-Android/${BuildConfig.VERSION_NAME}")
-            }
-            try {
-                if (connection.responseCode !in 200..299) return@runCatching null
-                val body = connection.inputStream.bufferedReader().use { it.readText() }
-                parseGithubReleaseJson(body, currentVersion)
-            } finally {
-                connection.disconnect()
-            }
-        }.getOrNull()
+        fetchFromUpdateConfig(currentVersion) ?: fetchFromGithubReleasesApi(currentVersion)
+    }
+
+    private fun fetchFromUpdateConfig(currentVersion: String): AppUpdateInfo? {
+        val minuteBucket = System.currentTimeMillis() / 60_000L
+        val body = fetchUrlText("$UPDATE_CONFIG_URL?t=$minuteBucket") ?: return null
+        return parseUpdateConfigJson(body, currentVersion)
+    }
+
+    private fun fetchFromGithubReleasesApi(currentVersion: String): AppUpdateInfo? {
+        val body = fetchUrlText(
+            url = LATEST_RELEASE_API_URL,
+            acceptHeader = "application/vnd.github+json"
+        ) ?: return null
+        return parseGithubReleaseJson(body, currentVersion)
+    }
+
+    private fun fetchUrlText(
+        url: String,
+        acceptHeader: String = "application/json"
+    ): String? = runCatching {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 5000
+            readTimeout = 5000
+            useCaches = false
+            setRequestProperty("Cache-Control", "no-cache")
+            setRequestProperty("Accept", acceptHeader)
+            setRequestProperty("User-Agent", "PermissionsScanner-Android/${BuildConfig.VERSION_NAME}")
+        }
+        try {
+            if (connection.responseCode !in 200..299) return@runCatching null
+            connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+    }.getOrNull()
+
+    fun parseUpdateConfigJson(
+        json: String,
+        currentVersion: String
+    ): AppUpdateInfo? {
+        val obj = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        val rawVersion = obj.optString("latest_version", "")
+            .ifBlank { obj.optString("version", "") }
+            .trim()
+        if (rawVersion.isEmpty()) return null
+
+        val cleanLatest = normalizeVersionLabel(rawVersion)
+        val title = obj.optString("title", "").trim().ifEmpty { "v$cleanLatest" }
+        val notes = obj.optString("notes", "")
+            .ifBlank { obj.optString("release_notes", "") }
+            .trim()
+        val downloadUrl = safeHttpUrl(
+            candidate = obj.optString("download_url", "").trim(),
+            fallback = RELEASES_PAGE_URL
+        )
+
+        val combinedText = "$title\n$notes".lowercase()
+        val isMandatory = obj.optBoolean("mandatory", false) ||
+            mandatoryKeywords.any { it in combinedText }
+        val isNewer = isNewerVersion(remoteTag = rawVersion, currentVersion = currentVersion)
+
+        return AppUpdateInfo(
+            latestVersion = cleanLatest,
+            releaseTitle = title,
+            releaseNotes = notes,
+            releaseUrl = downloadUrl,
+            isMandatory = isMandatory,
+            isUpdateAvailable = isNewer
+        )
     }
 
     fun parseGithubReleaseJson(
@@ -80,7 +137,10 @@ object GithubReleaseChecker {
         val cleanLatest = normalizeVersionLabel(rawTag)
         val releaseTitle = obj.optString("name", "").trim().ifEmpty { "v$cleanLatest" }
         val releaseNotes = obj.optString("body", "").trim()
-        val htmlUrl = obj.optString("html_url", "").trim().ifEmpty { LATEST_RELEASE_PAGE_URL }
+        val htmlUrl = safeHttpUrl(
+            candidate = obj.optString("html_url", "").trim(),
+            fallback = LATEST_RELEASE_PAGE_URL
+        )
 
         val combinedText = "$releaseTitle\n$releaseNotes".lowercase()
         val isMandatory = mandatoryKeywords.any { it in combinedText }
@@ -94,6 +154,15 @@ object GithubReleaseChecker {
             isMandatory = isMandatory,
             isUpdateAvailable = isNewer
         )
+    }
+
+    private fun safeHttpUrl(candidate: String, fallback: String): String {
+        val lower = candidate.lowercase()
+        return if (lower.startsWith("https://") || lower.startsWith("http://")) {
+            candidate
+        } else {
+            fallback
+        }
     }
 
     fun normalizeVersionLabel(rawVersion: String): String {

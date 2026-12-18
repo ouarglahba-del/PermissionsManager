@@ -63,12 +63,13 @@ class RiskScannerEngine(private val context: Context) {
         val appOpsManager = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
 
         val enabledAccessibilityPkgs = getEnabledAccessibilityPackages()
+        val installedAccessibilityPkgs = getInstalledAccessibilityPackages()
         val activeDeviceAdminPkgs = getActiveDeviceAdminPackages()
         val enabledNotifListenerPkgs = getEnabledNotificationListenerPackages()
 
         val discoveredPackages = discoverVisiblePackages(
             pm = pm,
-            enabledAccessibilityPkgs = enabledAccessibilityPkgs,
+            enabledAccessibilityPkgs = enabledAccessibilityPkgs + installedAccessibilityPkgs,
             activeDeviceAdminPkgs = activeDeviceAdminPkgs,
             enabledNotifListenerPkgs = enabledNotifListenerPkgs
         )
@@ -114,6 +115,7 @@ class RiskScannerEngine(private val context: Context) {
             val flags = pkgInfo.requestedPermissionsFlags
 
             val hasAccessibilityDeclared = hasAccessibility ||
+                pkg in installedAccessibilityPkgs ||
                 PermissionCatalog.PSEUDO_ACCESSIBILITY in rawPermissions ||
                 pkgInfo.services?.any { it.permission == PermissionCatalog.PSEUDO_ACCESSIBILITY } == true
             val hasDeviceAdminDeclared = hasDeviceAdmin ||
@@ -192,6 +194,7 @@ class RiskScannerEngine(private val context: Context) {
                 isWhitelisted = isWhitelisted,
                 isUserTrusted = isUserTrusted,
                 hasAccessibility = hasAccessibility,
+                hasAccessibilityDeclared = hasAccessibilityDeclared,
                 hasDeviceAdmin = hasDeviceAdmin,
                 hasNotifListener = hasNotifListener,
                 hasOverlay = hasOverlay,
@@ -385,6 +388,7 @@ class RiskScannerEngine(private val context: Context) {
             isWhitelisted: Boolean,
             isUserTrusted: Boolean = false,
             hasAccessibility: Boolean = false,
+            hasAccessibilityDeclared: Boolean = false,
             hasDeviceAdmin: Boolean = false,
             hasNotifListener: Boolean = false,
             hasOverlay: Boolean = false,
@@ -406,6 +410,14 @@ class RiskScannerEngine(private val context: Context) {
                 signals += localizedSignal(
                     id = "accessibility_enabled",
                     weight = 80,
+                    actionType = SignalActionType.ACCESSIBILITY_SETTINGS,
+                    language = language
+                )
+            } else if (hasAccessibilityDeclared && !isWhitelisted) {
+                score += 35
+                signals += localizedSignal(
+                    id = "accessibility_declared",
+                    weight = 35,
                     actionType = SignalActionType.ACCESSIBILITY_SETTINGS,
                     language = language
                 )
@@ -512,7 +524,7 @@ class RiskScannerEngine(private val context: Context) {
             val riskLevel = when {
                 isWhitelisted -> RiskLevel.SAFE
                 redAlertCombo -> RiskLevel.CRITICAL
-                score >= 25 || (signals.isNotEmpty() && (hasAccessibility || hasDeviceAdmin || hasNotifListener || isImpersonating)) -> RiskLevel.WARNING
+                score >= 25 || (signals.isNotEmpty() && (hasAccessibility || hasAccessibilityDeclared || hasDeviceAdmin || hasNotifListener || isImpersonating)) -> RiskLevel.WARNING
                 else -> RiskLevel.SAFE
             }
 
@@ -523,6 +535,7 @@ class RiskScannerEngine(private val context: Context) {
                 isWhitelisted = isWhitelisted,
                 installOrigin = installOrigin,
                 hasAccessibility = hasAccessibility,
+                hasAccessibilityDeclared = hasAccessibilityDeclared,
                 hasDeviceAdmin = hasDeviceAdmin,
                 hasNotifListener = hasNotifListener,
                 isImpersonating = isImpersonating,
@@ -550,6 +563,11 @@ class RiskScannerEngine(private val context: Context) {
                     AppLanguage.ARABIC -> "خطر جداً: يمتلك صلاحية التحكم بشاشة الهاتف" to "تتيح هذه الصلاحية للتطبيق قراءة كل ما يظهر على شاشتك، الضغط على الأزرار، والتحكم بالهاتف عن بُعد نيابةً عنك وسرقة حساباتك. هذا التطبيق خطر جداً ما لم تكن على ثقة تامة به."
                     AppLanguage.ENGLISH -> "Very dangerous: holds Phone Screen Control" to "Allows reading everything on your screen, tapping buttons, and controlling your phone remotely to steal accounts. Very dangerous unless you completely trust this app."
                     AppLanguage.FRENCH -> "Très dangereux : contrôle de l'écran actif" to "Permet de lire tout l'écran, d'appuyer sur les boutons et de contrôler le téléphone à distance. Très dangereux sauf confiance totale dans cette appli."
+                }
+                "accessibility_declared" -> when (language) {
+                    AppLanguage.ARABIC -> "يطلب صلاحية التحكم بالشاشة عن بُعد (غير مفعّلة حالياً)" to "هذا التطبيق يتضمن صلاحية التحكم بالشاشة؛ ورغم أنها غير ممنوحة له الآن، إلا أنها تتيح قراءة شاشتك والتحكم بالهاتف عن بُعد إذا سمحتَ له بها. خطر جداً ما لم تكن على ثقة تامة بالتطبيق."
+                    AppLanguage.ENGLISH -> "Requests Phone Screen Control (not active now)" to "Declares Phone Screen Control access. Although not granted right now, allowing it lets the app read your screen and control your phone remotely. Very dangerous unless completely trusted."
+                    AppLanguage.FRENCH -> "Demande le contrôle de l'écran (inactif)" to "Déclare le contrôle de l'écran. Bien qu'inactif actuellement, l'activer permet de lire l'écran et contrôler l'appareil à distance."
                 }
                 "device_admin" -> when (language) {
                     AppLanguage.ARABIC -> "يمتلك صلاحية مدير الهاتف" to "يصعب حذف هذا التطبيق لأن لديه صلاحيات إدارية متقدمة على هاتفك."
@@ -628,6 +646,7 @@ class RiskScannerEngine(private val context: Context) {
             isWhitelisted: Boolean,
             installOrigin: InstallOrigin,
             hasAccessibility: Boolean,
+            hasAccessibilityDeclared: Boolean,
             hasDeviceAdmin: Boolean,
             hasNotifListener: Boolean,
             isImpersonating: Boolean,
@@ -670,6 +689,7 @@ class RiskScannerEngine(private val context: Context) {
                     }
                     RiskLevel.WARNING -> when {
                         hasAccessibility -> "تنبيه: هذا التطبيق يمتلك صلاحية التحكم بالشاشة؛ تأكد أنك فعّلتها له عن قصد."
+                        hasAccessibilityDeclared -> "تنبيه: يطلب صلاحية التحكم بالشاشة عن بُعد (غير ممنوحة الآن)؛ لا تسمح بها إلا إذا كنت على ثقة تامة بالتطبيق."
                         hasDeviceAdmin -> "تنبيه: هذا التطبيق مفعّل كمدير للهاتف؛ عطّل الصلاحية إن لم تكن تستخدمها."
                         hasNotifListener -> "تنبيه: يقرأ إشعاراتك ويمكنه رؤية رموز التحقق السرية الواردة."
                         isImpersonating -> "تنبيه: يحمل اسماً يشبه تطبيقات النظام أو الخدمات المالية وهو من خارج المتجر."
@@ -703,6 +723,7 @@ class RiskScannerEngine(private val context: Context) {
                     }
                     RiskLevel.WARNING -> when {
                         hasAccessibility -> "Notice: holds Screen Control access; ensure you turned it on intentionally."
+                        hasAccessibilityDeclared -> "Notice: requests remote Screen Control (not granted now); only allow if you completely trust this app."
                         hasDeviceAdmin -> "Notice: active Device Admin; disable if you don't actively need it."
                         hasNotifListener -> "Notice: reads notifications and can see incoming verification codes."
                         isImpersonating -> "Notice: outside-store app whose name mimics system or financial apps."
@@ -736,6 +757,7 @@ class RiskScannerEngine(private val context: Context) {
                     }
                     RiskLevel.WARNING -> when {
                         hasAccessibility -> "Attention : contrôle d'écran actif ; vérifiez que c'est volontaire."
+                        hasAccessibilityDeclared -> "Attention : demande le contrôle de l'écran (non accordé) ; n'autorisez qu'en cas de confiance totale."
                         hasDeviceAdmin -> "Attention : administrateur actif ; désactivez si inutile."
                         hasNotifListener -> "Attention : lit vos notifications et codes secrets entrants."
                         isImpersonating -> "Attention : appli hors boutique au nom proche d'un service officiel."
@@ -763,6 +785,33 @@ class RiskScannerEngine(private val context: Context) {
         } catch (_: Exception) {
             emptySet()
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getInstalledAccessibilityPackages(): Set<String> {
+        val packages = linkedSetOf<String>()
+        runCatching {
+            val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+            am?.installedAccessibilityServiceList?.forEach { info ->
+                info.resolveInfo?.serviceInfo?.packageName?.let { packages += it }
+            }
+        }
+        runCatching {
+            val pm = context.packageManager
+            val intent = Intent("android.accessibilityservice.AccessibilityService")
+            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentServices(
+                    intent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong())
+                )
+            } else {
+                pm.queryIntentServices(intent, PackageManager.MATCH_ALL)
+            }
+            resolved.forEach { info ->
+                info.serviceInfo?.packageName?.let { packages += it }
+            }
+        }
+        return packages
     }
 
     private fun getActiveDeviceAdminPackages(): Set<String> {
