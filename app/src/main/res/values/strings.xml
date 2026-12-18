@@ -1,6 +1,4 @@
 <resources>
-    <string name="app_name">درع الأمان</string>
-    <string name="scan_now">فحص هاتفي الآن</string>
-    <string name="scanning_in_progress">جارٍ فحص التطبيقات والصلاحيات…</string>
-    <string name="offline_privacy_badge">فحص محلي 100% دون إنترنت</string>
+    <string name="app_name">دعوة خير</string>
+    <string name="offline_privacy_badge">فحص محلي آمن 100%</string>
 </resources>

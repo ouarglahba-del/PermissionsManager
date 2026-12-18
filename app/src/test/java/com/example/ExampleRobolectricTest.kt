@@ -15,6 +15,7 @@ import com.example.scanner.ScannedAppInfo
 import com.example.scanner.TranslatedPermission
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.stringsFor
+import com.example.update.GithubReleaseChecker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -395,5 +396,74 @@ class ExampleRobolectricTest {
 
         val groups = PermissionCatalog.buildResponsibilityGroups(listOf(overlay1, overlay2, accessApp))
         assertEquals(ResponsibilityCategory.ACCESSIBILITY, groups.first().category)
+    }
+
+    @Test
+    fun `app is renamed to dawat khayr and github release parser detects optional and mandatory updates`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals("دعوة خير", context.getString(R.string.app_name))
+        assertEquals("دعوة خير", stringsFor(AppLanguage.ARABIC).appTitle)
+        assertEquals("Dawat Khayr", stringsFor(AppLanguage.ENGLISH).appTitle)
+        assertEquals(
+            "https://github.com/ouarglahba-del/PermissionsManager/releases",
+            GithubReleaseChecker.RELEASES_PAGE_URL
+        )
+
+        assertTrue(GithubReleaseChecker.isNewerVersion("v1.1", "1.0"))
+        assertTrue(GithubReleaseChecker.isNewerVersion("1.0.1", "1.0"))
+        assertFalse(GithubReleaseChecker.isNewerVersion("v1.0", "1.0"))
+        assertFalse(GithubReleaseChecker.isNewerVersion("0.9", "1.0"))
+
+        val mandatoryJson = """
+            {
+              "tag_name": "v1.2",
+              "name": "الإصدار 1.2 [إلزامي]",
+              "body": "تحديث أمني مهم لتحسين كشف الصلاحيات.",
+              "html_url": "https://github.com/ouarglahba-del/PermissionsManager/releases/tag/v1.2",
+              "draft": false
+            }
+        """.trimIndent()
+
+        val mandatory = GithubReleaseChecker.parseGithubReleaseJson(mandatoryJson, "1.0")
+        assertNotNull(mandatory)
+        assertTrue(mandatory!!.isUpdateAvailable)
+        assertTrue(mandatory.isMandatory)
+        assertEquals("1.2", mandatory.latestVersion)
+        assertEquals(
+            "https://github.com/ouarglahba-del/PermissionsManager/releases/tag/v1.2",
+            mandatory.releaseUrl
+        )
+
+        val sameVersionJson = """
+            {
+              "tag_name": "v1.0",
+              "name": "Initial release",
+              "body": "First version",
+              "draft": false
+            }
+        """.trimIndent()
+        val same = GithubReleaseChecker.parseGithubReleaseJson(sameVersionJson, "1.0")
+        assertNotNull(same)
+        assertFalse(same!!.isUpdateAvailable)
+        assertFalse(same.isMandatory)
+
+        assertTrue(stringsFor(AppLanguage.ARABIC).supportDialogTitle.contains("لا تنسونا وأهلنا"))
+        assertTrue(stringsFor(AppLanguage.ARABIC).contactEmailButton.contains("bnkrnhssm@gmail.com"))
+        assertTrue(stringsFor(AppLanguage.ENGLISH).contactEmailButton.contains("bnkrnhssm@gmail.com"))
+        assertTrue(stringsFor(AppLanguage.FRENCH).contactEmailButton.contains("bnkrnhssm@gmail.com"))
+
+        val arStrings = stringsFor(AppLanguage.ARABIC)
+        assertEquals("خطير جداً", arStrings.riskCriticalPill)
+        assertEquals("آمن", arStrings.riskSafePill)
+        assertEquals("خطير جداً", arStrings.appSafetyCritical)
+        assertEquals("آمن", arStrings.appSafetySafe)
+        assertEquals(
+            "فلترة حسب الصلاحيات الممنوحة فعلياً للتطبيقات",
+            arStrings.grantedOnlyLabel
+        )
+        assertEquals(
+            "فلترة حسب الصلاحيات التي سمحت بها والتي لم تسمح بها",
+            arStrings.allPermissionsToggleLabel
+        )
     }
 }

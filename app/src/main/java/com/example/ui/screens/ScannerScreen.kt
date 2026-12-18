@@ -437,70 +437,79 @@ private fun PermissionFilterSection(
                 .testTag("app_search_input")
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
+        Surface(
+            color = if (showGrantedOnly) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            },
+            border = BorderStroke(
+                width = 1.dp,
                 color = if (showGrantedOnly) {
-                    MaterialTheme.colorScheme.primaryContainer
+                    MaterialTheme.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                },
-                border = BorderStroke(
-                    width = 1.dp,
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                }
+            ),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .combinedClickable(
+                    onClick = onToggleGrantedOnly,
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onShowExplanation(
+                            strings.grantedOnlyAppsTitle,
+                            strings.grantedOnlyAppsBody
+                        )
+                    }
+                )
+                .testTag("apps_granted_only_chip")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = if (showGrantedOnly) Icons.Filled.Check else Icons.Filled.FilterAlt,
+                    contentDescription = null,
+                    tint = if (showGrantedOnly) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = if (showGrantedOnly) {
+                        strings.grantedOnlyLabel
+                    } else {
+                        strings.allPermissionsToggleLabel
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
                     color = if (showGrantedOnly) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.Filled.FilterList,
+                    contentDescription = null,
+                    tint = if (showGrantedOnly) {
                         MaterialTheme.colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                    }
-                ),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .combinedClickable(
-                        onClick = onToggleGrantedOnly,
-                        onLongClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onShowExplanation(
-                                strings.grantedOnlyAppsTitle,
-                                strings.grantedOnlyAppsBody
-                            )
-                        }
-                    )
-                    .testTag("apps_granted_only_chip")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = if (showGrantedOnly) Icons.Filled.Check else Icons.Filled.FilterAlt,
-                        contentDescription = null,
-                        tint = if (showGrantedOnly) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = if (showGrantedOnly) {
-                            strings.grantedOnlyLabel
-                        } else {
-                            strings.allPermissionsToggleLabel
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (showGrantedOnly) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        }
-                    )
-                }
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
 

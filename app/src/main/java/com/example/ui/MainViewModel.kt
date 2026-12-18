@@ -13,12 +13,15 @@ import com.example.scanner.RiskLevel
 import com.example.scanner.RiskScannerEngine
 import com.example.scanner.ScanResultSummary
 import com.example.scanner.ScannedAppInfo
+import com.example.BuildConfig
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.stringsFor
 import com.example.ui.theme.AppColorPalette
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.ThemePreferences
 import com.example.ui.theme.ThemePreferencesRepository
+import com.example.update.GithubReleaseChecker
+import com.example.update.UpdateCheckResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,9 +33,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class MainTab(val label: String) {
-    APPS("حسب التطبيقات"),
-    RESPONSIBILITIES("حسب المسؤوليات")
+enum class MainTab {
+    APPS,
+    RESPONSIBILITIES
 }
 
 data class QuickExplanation(
@@ -93,6 +96,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _feedbackMessage = MutableStateFlow<String?>(null)
     val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
+
+    private val _updateCheckResult = MutableStateFlow<UpdateCheckResult>(UpdateCheckResult.Idle)
+    val updateCheckResult: StateFlow<UpdateCheckResult> = _updateCheckResult.asStateFlow()
+
+    private val _showUpdateDialog = MutableStateFlow(false)
+    val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
 
     val filterCounts: StateFlow<Map<PermissionFilter, Int>> = combine(
         _scannerState,
@@ -184,6 +193,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     startScan(lang)
                 }
         }
+        checkForUpdates(manual = false)
+    }
+
+    fun checkForUpdates(manual: Boolean = true) {
+        viewModelScope.launch {
+            _updateCheckResult.value = UpdateCheckResult.Checking
+            val info = GithubReleaseChecker.fetchLatestRelease(BuildConfig.VERSION_NAME)
+            val strings = stringsFor(activeLanguage)
+            when {
+                info != null && info.isUpdateAvailable -> {
+                    _updateCheckResult.value = UpdateCheckResult.UpdateAvailable(info)
+                    _showUpdateDialog.value = true
+                }
+                info != null -> {
+                    _updateCheckResult.value = UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
+                    if (manual) {
+                        _feedbackMessage.value = String.format(strings.upToDateFeedback, BuildConfig.VERSION_NAME)
+                    }
+                }
+                else -> {
+                    _updateCheckResult.value = if (manual) UpdateCheckResult.Unavailable else UpdateCheckResult.Idle
+                    if (manual) {
+                        _feedbackMessage.value = strings.updateCheckOfflineFeedback
+                    }
+                }
+            }
+        }
+    }
+
+    fun openUpdateDialogIfAvailable() {
+        if (_updateCheckResult.value is UpdateCheckResult.UpdateAvailable) {
+            _showUpdateDialog.value = true
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _showUpdateDialog.value = false
     }
 
     fun selectTab(tab: MainTab) {

@@ -4,11 +4,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,19 +26,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,19 +68,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -79,6 +93,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.MainTab
 import com.example.ui.MainViewModel
 import com.example.ui.QuickExplanation
+import com.example.ui.SystemIntents
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.stringsFor
 import com.example.ui.screens.FirstLaunchThemeDialog
@@ -88,6 +103,9 @@ import com.example.ui.screens.ScannerScreen
 import com.example.ui.screens.ThemeSettingsSheet
 import com.example.ui.theme.AmanShieldTheme
 import com.example.ui.theme.ThemePreferences
+import com.example.update.AppUpdateInfo
+import com.example.update.GithubReleaseChecker
+import com.example.update.UpdateCheckResult
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -137,13 +155,18 @@ fun AmanShieldApp(
 
     val activeExplanation by viewModel.activeExplanation.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
+    val updateCheckResult by viewModel.updateCheckResult.collectAsStateWithLifecycle()
+    val showUpdateDialog by viewModel.showUpdateDialog.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
     val strings = LocalAppStrings.current
     var showThemeSheet by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showManualTour by remember { mutableStateOf(false) }
+    var showSupportDialog by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -187,6 +210,10 @@ fun AmanShieldApp(
                     onOpenGuide = { showManualTour = true },
                     onOpenLanguagePicker = { showLanguageDialog = true },
                     onOpenThemeSettings = { showThemeSheet = true }
+                )
+
+                SupportPrayerTopStrip(
+                    onClick = { showSupportDialog = true }
                 )
 
                 PrimaryTabRow(
@@ -234,6 +261,14 @@ fun AmanShieldApp(
                 if (scannerState.isScanning) {
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                val availableUpdate = (updateCheckResult as? UpdateCheckResult.UpdateAvailable)?.info
+                if (availableUpdate != null) {
+                    UpdateAvailableBanner(
+                        info = availableUpdate,
+                        onOpenUpdate = { viewModel.openUpdateDialogIfAvailable() }
                     )
                 }
             }
@@ -319,12 +354,405 @@ fun AmanShieldApp(
             currentPalette = themePrefs.palette,
             currentMode = themePrefs.mode,
             currentLanguage = themePrefs.language,
+            updateCheckResult = updateCheckResult,
             onSelectPalette = viewModel::setColorPalette,
             onSelectMode = viewModel::setThemeMode,
             onSelectLanguage = viewModel::setLanguage,
+            onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
+            onOpenReleasesPage = {
+                SystemIntents.openUrlInBrowser(context, GithubReleaseChecker.RELEASES_PAGE_URL)
+            },
             onDismiss = { showThemeSheet = false }
         )
     }
+
+    val pendingUpdate = (updateCheckResult as? UpdateCheckResult.UpdateAvailable)?.info
+    if (showUpdateDialog && pendingUpdate != null) {
+        AppUpdateDialog(
+            info = pendingUpdate,
+            onUpdateNow = {
+                SystemIntents.openUrlInBrowser(context, pendingUpdate.releaseUrl)
+            },
+            onDismiss = viewModel::dismissUpdateDialog
+        )
+    }
+
+    if (showSupportDialog) {
+        SupportAndPrayerDialog(
+            onOpenFacebook = {
+                SystemIntents.openUrlInBrowser(context, SUPPORT_FACEBOOK_URL)
+            },
+            onOpenEmail = {
+                val opened = SystemIntents.openEmailComposer(
+                    context = context,
+                    email = SUPPORT_EMAIL,
+                    subject = strings.emailSubject
+                )
+                if (!opened) {
+                    SystemIntents.copyTextToClipboard(context, "Support Email", SUPPORT_EMAIL)
+                    scope.launch {
+                        snackbarHostState.showSnackbar(strings.emailCopiedFeedback)
+                    }
+                }
+            },
+            onDismiss = { showSupportDialog = false }
+        )
+    }
+}
+
+private const val SUPPORT_FACEBOOK_URL = "https://www.facebook.com/thelost.rin"
+private const val SUPPORT_EMAIL = "bnkrnhssm@gmail.com"
+
+@Composable
+private fun SupportPrayerTopStrip(
+    onClick: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 6.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onClick)
+                .testTag("support_prayer_top_pill")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Favorite,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = strings.supportTopChipText,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.Filled.MailOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SupportAndPrayerDialog(
+    onOpenFacebook: () -> Unit,
+    onOpenEmail: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = CircleShape,
+                modifier = Modifier.size(52.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Favorite,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+        },
+        title = {
+            Text(
+                text = strings.supportDialogTitle,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = strings.supportDialogBody,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = onOpenFacebook,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("contact_facebook_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Forum,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(strings.contactFacebookButton)
+                }
+
+                OutlinedButton(
+                    onClick = onOpenEmail,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("contact_email_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Email,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = strings.contactEmailButton,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("close_support_dialog_button")
+                ) {
+                    Text(strings.closeButton)
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun UpdateAvailableBanner(
+    info: AppUpdateInfo,
+    onOpenUpdate: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val containerColor = if (info.isMandatory) {
+        MaterialTheme.colorScheme.errorContainer
+    } else {
+        MaterialTheme.colorScheme.primaryContainer
+    }
+    val contentColor = if (info.isMandatory) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    }
+
+    Surface(
+        color = containerColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("update_available_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.SystemUpdate,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = if (info.isMandatory) {
+                    String.format(strings.mandatoryUpdateTitle, info.latestVersion)
+                } else {
+                    String.format(strings.updateAvailableTitle, info.latestVersion)
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            Button(
+                onClick = onOpenUpdate,
+                colors = if (info.isMandatory) {
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                } else {
+                    ButtonDefaults.buttonColors()
+                },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("update_banner_button")
+            ) {
+                Text(strings.updateBannerAction)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppUpdateDialog(
+    info: AppUpdateInfo,
+    onUpdateNow: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.SystemUpdate,
+                contentDescription = null,
+                tint = if (info.isMandatory) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+                modifier = Modifier.size(30.dp)
+            )
+        },
+        title = {
+            Text(
+                text = if (info.isMandatory) {
+                    String.format(strings.mandatoryUpdateTitle, info.latestVersion)
+                } else {
+                    String.format(strings.updateAvailableTitle, info.latestVersion)
+                },
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = if (info.isMandatory) {
+                        strings.mandatoryUpdateSubtitle
+                    } else {
+                        strings.updateAvailableSubtitle
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                if (info.releaseNotes.isNotBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = strings.updateNotesHeader,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = info.releaseNotes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Button(
+                    onClick = onUpdateNow,
+                    colors = if (info.isMandatory) {
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        )
+                    } else {
+                        ButtonDefaults.buttonColors()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("confirm_update_now_button")
+                ) {
+                    Text(strings.updateNowButton)
+                }
+
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("dismiss_update_dialog_button")
+                ) {
+                    Text(strings.updateLaterButton)
+                }
+            }
+        }
+    )
 }
 
 @Composable

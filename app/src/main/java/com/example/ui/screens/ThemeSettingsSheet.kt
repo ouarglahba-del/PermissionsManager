@@ -26,14 +26,19 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SettingsBrightness
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,10 +51,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.ui.i18n.AppLanguage
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AppColorPalette
 import com.example.ui.theme.AppThemeMode
+import com.example.update.UpdateCheckResult
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,9 +64,12 @@ fun ThemeSettingsSheet(
     currentPalette: AppColorPalette,
     currentMode: AppThemeMode,
     currentLanguage: AppLanguage,
+    updateCheckResult: UpdateCheckResult = UpdateCheckResult.Idle,
     onSelectPalette: (AppColorPalette) -> Unit,
     onSelectMode: (AppThemeMode) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
+    onCheckUpdates: () -> Unit = {},
+    onOpenReleasesPage: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -109,6 +119,138 @@ fun ThemeSettingsSheet(
                 onSelectMode = onSelectMode,
                 onSelectLanguage = onSelectLanguage
             )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            UpdatesSectionCard(
+                updateCheckResult = updateCheckResult,
+                onCheckUpdates = onCheckUpdates,
+                onOpenReleasesPage = onOpenReleasesPage
+            )
+        }
+    }
+}
+
+@Composable
+private fun UpdatesSectionCard(
+    updateCheckResult: UpdateCheckResult,
+    onCheckUpdates: () -> Unit,
+    onOpenReleasesPage: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val isChecking = updateCheckResult is UpdateCheckResult.Checking
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.SystemUpdate,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column {
+                    Text(
+                        text = strings.updatesSectionTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = String.format(strings.currentVersionFormat, BuildConfig.VERSION_NAME),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            when (updateCheckResult) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    Text(
+                        text = if (updateCheckResult.info.isMandatory) {
+                            String.format(strings.mandatoryUpdateTitle, updateCheckResult.info.latestVersion)
+                        } else {
+                            String.format(strings.updateAvailableTitle, updateCheckResult.info.latestVersion)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (updateCheckResult.info.isMandatory) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                    )
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    Text(
+                        text = String.format(strings.upToDateFeedback, updateCheckResult.currentVersion),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                is UpdateCheckResult.Unavailable -> {
+                    Text(
+                        text = strings.updateCheckOfflineFeedback,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                else -> Unit
+            }
+
+            Button(
+                onClick = onCheckUpdates,
+                enabled = !isChecking,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("check_updates_button")
+            ) {
+                if (isChecking) {
+                    CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(strings.checkingUpdates)
+                } else {
+                    Icon(
+                        imageVector = Icons.Filled.SystemUpdate,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(strings.checkUpdatesNow)
+                }
+            }
+
+            OutlinedButton(
+                onClick = onOpenReleasesPage,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("open_github_releases_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.OpenInBrowser,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(strings.openReleasesPage)
+            }
         }
     }
 }

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Dangerous
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -115,24 +118,28 @@ fun RiskStatusPill(
     val haptic = LocalHapticFeedback.current
     val securityColors = LocalSecurityColors.current
     val strings = LocalAppStrings.current
-    val (bg, fg, label, icon) = when (riskLevel) {
-        RiskLevel.CRITICAL -> Quad(
-            securityColors.criticalContainer,
-            securityColors.onCriticalContainer,
-            strings.riskCriticalPill,
-            Icons.Filled.Dangerous
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val style = when (riskLevel) {
+        RiskLevel.CRITICAL -> PillStyle(
+            bg = if (isDark) Color(0xFFDC2626) else securityColors.critical,
+            fg = Color.White,
+            borderColor = if (isDark) Color(0xFFFCA5A5) else Color(0xFF7F1D1D),
+            label = strings.riskCriticalPill,
+            icon = Icons.Filled.Dangerous
         )
-        RiskLevel.WARNING -> Quad(
-            securityColors.warningContainer,
-            securityColors.onWarningContainer,
-            strings.riskWarningPill,
-            Icons.Filled.Warning
+        RiskLevel.WARNING -> PillStyle(
+            bg = securityColors.warningContainer,
+            fg = securityColors.onWarningContainer,
+            borderColor = securityColors.warning.copy(alpha = 0.55f),
+            label = strings.riskWarningPill,
+            icon = Icons.Filled.Warning
         )
-        RiskLevel.SAFE -> Quad(
-            securityColors.safeContainer,
-            securityColors.onSafeContainer,
-            strings.riskSafePill,
-            Icons.Filled.CheckCircle
+        RiskLevel.SAFE -> PillStyle(
+            bg = if (isDark) Color(0xFF065F46) else Color(0xFFD1FAE5),
+            fg = if (isDark) Color(0xFFECFDF5) else Color(0xFF064E3B),
+            borderColor = if (isDark) Color(0xFF34D399) else Color(0xFF059669),
+            label = strings.riskSafePill,
+            icon = Icons.Filled.VerifiedUser
         )
     }
 
@@ -151,26 +158,28 @@ fun RiskStatusPill(
     }
 
     Surface(
-        color = bg,
+        color = style.bg,
+        border = BorderStroke(1.25.dp, style.borderColor),
         shape = RoundedCornerShape(50),
         modifier = pillModifier
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Icon(
-                imageVector = icon,
+                imageVector = style.icon,
                 contentDescription = null,
-                tint = fg,
-                modifier = Modifier.size(14.dp)
+                tint = style.fg,
+                modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(5.dp))
             Text(
-                text = labelOverride ?: label,
-                style = MaterialTheme.typography.labelMedium,
-                color = fg
+                text = labelOverride ?: style.label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (riskLevel == RiskLevel.CRITICAL) FontWeight.ExtraBold else FontWeight.Bold,
+                color = style.fg
             )
         }
     }
@@ -298,4 +307,10 @@ fun actionLabelForSignal(
     return stringsFor(language).signalActionLabel(actionType)
 }
 
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+private data class PillStyle(
+    val bg: Color,
+    val fg: Color,
+    val borderColor: Color,
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector
+)

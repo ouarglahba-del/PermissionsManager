@@ -1,5 +1,7 @@
 package com.example.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -109,6 +111,35 @@ object SystemIntents {
             data = Uri.fromParts("package", packageName, null)
         }
         launchSettingsSafely(context, intent)
+    }
+
+    fun openUrlInBrowser(context: Context, url: String): Boolean {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching { context.startActivity(intent) }.isSuccess
+    }
+
+    fun openEmailComposer(context: Context, email: String, subject: String): Boolean {
+        val mailtoUri = Uri.parse("mailto:${Uri.encode(email)}?subject=${Uri.encode(subject)}")
+        val sendToIntent = Intent(Intent.ACTION_SENDTO, mailtoUri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (runCatching { context.startActivity(sendToIntent) }.isSuccess) {
+            return true
+        }
+        val fallbackIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "message/rfc822"
+            putExtra(Intent.EXTRA_EMAIL, arrayOf(email))
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching { context.startActivity(fallbackIntent) }.isSuccess
+    }
+
+    fun copyTextToClipboard(context: Context, label: String, text: String) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        cm.setPrimaryClip(ClipData.newPlainText(label, text))
     }
 
     private fun tryLaunch(context: Context, intent: Intent): Boolean {
