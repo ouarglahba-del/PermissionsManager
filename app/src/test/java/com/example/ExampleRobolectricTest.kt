@@ -405,6 +405,8 @@ class ExampleRobolectricTest {
         assertEquals("فحص الصلاحيات", stringsFor(AppLanguage.ARABIC).appTitle)
         assertEquals("Permissions Scanner", stringsFor(AppLanguage.ENGLISH).appTitle)
         assertEquals("Contrôle des accès", stringsFor(AppLanguage.FRENCH).appTitle)
+        assertEquals("التحديثات والإصدار", stringsFor(AppLanguage.ARABIC).menuUpdatesItem)
+        assertEquals("Updates & Version", stringsFor(AppLanguage.ENGLISH).menuUpdatesItem)
         assertEquals("1.1", BuildConfig.VERSION_NAME)
         assertEquals(2, BuildConfig.VERSION_CODE)
         assertEquals(

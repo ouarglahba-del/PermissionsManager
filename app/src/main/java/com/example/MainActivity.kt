@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AdminPanelSettings
@@ -33,24 +34,26 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MailOutline
-import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
@@ -60,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -96,11 +100,13 @@ import com.example.ui.QuickExplanation
 import com.example.ui.SystemIntents
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.stringsFor
+import com.example.ui.screens.AppSandwichDrawerSheet
 import com.example.ui.screens.FirstLaunchThemeDialog
 import com.example.ui.screens.LanguagePickerDialog
 import com.example.ui.screens.ResponsibilitiesScreen
 import com.example.ui.screens.ScannerScreen
 import com.example.ui.screens.ThemeSettingsSheet
+import com.example.ui.screens.UpdatesCenterDialog
 import com.example.ui.theme.AmanShieldTheme
 import com.example.ui.theme.ThemePreferences
 import com.example.update.AppUpdateInfo
@@ -164,9 +170,15 @@ fun AmanShieldApp(
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showManualTour by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
+    var showUpdatesCenterDialog by remember { mutableStateOf(false) }
 
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    BackHandler(enabled = drawerState.isOpen) {
+        scope.launch { drawerState.close() }
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -193,28 +205,65 @@ fun AmanShieldApp(
         viewModel.clearFeedback()
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        topBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-            ) {
-                AmanShieldTopHeader(
-                    isScanning = scannerState.isScanning,
-                    onRefresh = { viewModel.startScan() },
-                    onOpenGuide = { showManualTour = true },
-                    onOpenLanguagePicker = { showLanguageDialog = true },
-                    onOpenThemeSettings = { showThemeSheet = true }
-                )
+    val availableUpdate = (updateCheckResult as? UpdateCheckResult.UpdateAvailable)?.info
 
-                SupportPrayerTopStrip(
-                    onClick = { showSupportDialog = true }
-                )
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            AppSandwichDrawerSheet(
+                currentPalette = themePrefs.palette,
+                currentLanguage = themePrefs.language,
+                updateCheckResult = updateCheckResult,
+                isScanning = scannerState.isScanning,
+                onOpenUpdates = {
+                    scope.launch { drawerState.close() }
+                    showUpdatesCenterDialog = true
+                },
+                onOpenThemeSettings = {
+                    scope.launch { drawerState.close() }
+                    showThemeSheet = true
+                },
+                onOpenLanguagePicker = {
+                    scope.launch { drawerState.close() }
+                    showLanguageDialog = true
+                },
+                onOpenGuide = {
+                    scope.launch { drawerState.close() }
+                    showManualTour = true
+                },
+                onRescan = {
+                    scope.launch { drawerState.close() }
+                    viewModel.startScan()
+                },
+                onOpenSupport = {
+                    scope.launch { drawerState.close() }
+                    showSupportDialog = true
+                }
+            )
+        }
+    ) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            topBar = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface)
+                ) {
+                    AmanShieldTopHeader(
+                        isScanning = scannerState.isScanning,
+                        hasAvailableUpdate = availableUpdate != null,
+                        onOpenMenu = { scope.launch { drawerState.open() } },
+                        onOpenUpdates = { showUpdatesCenterDialog = true },
+                        onRefresh = { viewModel.startScan() }
+                    )
+
+                    SupportPrayerTopStrip(
+                        onClick = { showSupportDialog = true }
+                    )
 
                 PrimaryTabRow(
                     selectedTabIndex = selectedTab.ordinal,
@@ -264,10 +313,10 @@ fun AmanShieldApp(
                     )
                 }
 
-                val availableUpdate = (updateCheckResult as? UpdateCheckResult.UpdateAvailable)?.info
-                if (availableUpdate != null) {
+                val availableBannerUpdate = (updateCheckResult as? UpdateCheckResult.UpdateAvailable)?.info
+                if (availableBannerUpdate != null) {
                     UpdateAvailableBanner(
-                        info = availableUpdate,
+                        info = availableBannerUpdate,
                         onOpenUpdate = { viewModel.openUpdateDialogIfAvailable() }
                     )
                 }
@@ -310,6 +359,7 @@ fun AmanShieldApp(
                 )
             }
         }
+    }
     }
 
     val currentExplanation = activeExplanation
@@ -374,6 +424,20 @@ fun AmanShieldApp(
                 SystemIntents.openUrlInBrowser(context, pendingUpdate.releaseUrl)
             },
             onDismiss = viewModel::dismissUpdateDialog
+        )
+    }
+
+    if (showUpdatesCenterDialog) {
+        UpdatesCenterDialog(
+            updateCheckResult = updateCheckResult,
+            onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
+            onDownloadUpdate = { url ->
+                SystemIntents.openUrlInBrowser(context, url)
+            },
+            onOpenReleasesPage = {
+                SystemIntents.openUrlInBrowser(context, GithubReleaseChecker.RELEASES_PAGE_URL)
+            },
+            onDismiss = { showUpdatesCenterDialog = false }
         )
     }
 
@@ -800,29 +864,47 @@ private fun QuickExplanationDialog(
 @Composable
 private fun AmanShieldTopHeader(
     isScanning: Boolean,
-    onRefresh: () -> Unit,
-    onOpenGuide: () -> Unit,
-    onOpenLanguagePicker: () -> Unit,
-    onOpenThemeSettings: () -> Unit
+    hasAvailableUpdate: Boolean,
+    onOpenMenu: () -> Unit,
+    onOpenUpdates: () -> Unit,
+    onRefresh: () -> Unit
 ) {
     val strings = LocalAppStrings.current
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.weight(1f)
         ) {
+            IconButton(
+                onClick = onOpenMenu,
+                modifier = Modifier.testTag("sandwich_menu_button")
+            ) {
+                BadgedBox(
+                    badge = {
+                        if (hasAvailableUpdate) {
+                            Badge(containerColor = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Menu,
+                        contentDescription = strings.menuButtonDesc
+                    )
+                }
+            }
+
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer,
                 shape = CircleShape,
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(38.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -833,21 +915,49 @@ private fun AmanShieldTopHeader(
                     )
                 }
             }
+
             Column {
                 Text(
                     text = strings.appTitle,
                     style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.semantics { heading() }
                 )
                 Text(
                     text = strings.offlinePrivacyBadge,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onOpenUpdates,
+                modifier = Modifier.testTag("top_updates_button")
+            ) {
+                BadgedBox(
+                    badge = {
+                        if (hasAvailableUpdate) {
+                            Badge(containerColor = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SystemUpdate,
+                        contentDescription = strings.menuUpdatesItem,
+                        tint = if (hasAvailableUpdate) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
+
             IconButton(
                 onClick = onRefresh,
                 enabled = !isScanning,
@@ -856,33 +966,6 @@ private fun AmanShieldTopHeader(
                 Icon(
                     imageVector = Icons.Filled.Refresh,
                     contentDescription = strings.refreshScanDesc
-                )
-            }
-            IconButton(
-                onClick = onOpenGuide,
-                modifier = Modifier.testTag("protection_guide_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.HelpOutline,
-                    contentDescription = strings.quickGuideDesc
-                )
-            }
-            IconButton(
-                onClick = onOpenLanguagePicker,
-                modifier = Modifier.testTag("language_settings_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Language,
-                    contentDescription = strings.languageButtonDesc
-                )
-            }
-            IconButton(
-                onClick = onOpenThemeSettings,
-                modifier = Modifier.testTag("theme_settings_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Palette,
-                    contentDescription = strings.themeSettingsDesc
                 )
             }
         }

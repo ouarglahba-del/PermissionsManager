@@ -152,7 +152,16 @@ data class AppStrings(
     val contactEmailButton: String,
     val emailSubject: String,
     val emailCopiedFeedback: String,
-    val closeButton: String
+    val closeButton: String,
+    val menuButtonDesc: String,
+    val menuHeaderSubtitle: String,
+    val menuUpdatesItem: String,
+    val menuUpdatesBadgeNew: String,
+    val menuThemeItem: String,
+    val menuLanguageItem: String,
+    val menuGuideItem: String,
+    val menuRescanItem: String,
+    val menuSupportItem: String
 ) {
     fun paletteLabel(palette: AppColorPalette): String = when (language) {
         AppLanguage.ARABIC -> palette.arabicName
@@ -451,7 +460,16 @@ val ArabicStrings = AppStrings(
     contactEmailButton = "مراسلة عبر البريد: bnkrnhssm@gmail.com",
     emailSubject = "استفسار أو مشكلة في تطبيق فحص الصلاحيات",
     emailCopiedFeedback = "تم نسخ البريد الإلكتروني: bnkrnhssm@gmail.com",
-    closeButton = "إغلاق"
+    closeButton = "إغلاق",
+    menuButtonDesc = "فتح القائمة",
+    menuHeaderSubtitle = "فحص محلي آمن • الإصدار %s",
+    menuUpdatesItem = "التحديثات والإصدار",
+    menuUpdatesBadgeNew = "تحديث متاح",
+    menuThemeItem = "الألوان والمظهر",
+    menuLanguageItem = "اللغة",
+    menuGuideItem = "شرح الاستخدام",
+    menuRescanItem = "إعادة فحص الهاتف",
+    menuSupportItem = "الدعاء والتواصل والدعم"
 )
 
 val EnglishStrings = AppStrings(
@@ -599,7 +617,16 @@ val EnglishStrings = AppStrings(
     contactEmailButton = "Email: bnkrnhssm@gmail.com",
     emailSubject = "Permissions Scanner App Support",
     emailCopiedFeedback = "Email copied: bnkrnhssm@gmail.com",
-    closeButton = "Close"
+    closeButton = "Close",
+    menuButtonDesc = "Open menu",
+    menuHeaderSubtitle = "100% Local Scan • v%s",
+    menuUpdatesItem = "Updates & Version",
+    menuUpdatesBadgeNew = "Update ready",
+    menuThemeItem = "Colors & Theme",
+    menuLanguageItem = "Language",
+    menuGuideItem = "Quick Guide",
+    menuRescanItem = "Rescan Phone",
+    menuSupportItem = "Prayers, Contact & Support"
 )
 
 val FrenchStrings = AppStrings(
@@ -747,7 +774,16 @@ val FrenchStrings = AppStrings(
     contactEmailButton = "E-mail : bnkrnhssm@gmail.com",
     emailSubject = "Support application Contrôle des accès",
     emailCopiedFeedback = "E-mail copié : bnkrnhssm@gmail.com",
-    closeButton = "Fermer"
+    closeButton = "Fermer",
+    menuButtonDesc = "Ouvrir le menu",
+    menuHeaderSubtitle = "Analyse locale • v%s",
+    menuUpdatesItem = "Mises à jour et version",
+    menuUpdatesBadgeNew = "Mise à jour",
+    menuThemeItem = "Couleurs et thème",
+    menuLanguageItem = "Langue",
+    menuGuideItem = "Guide rapide",
+    menuRescanItem = "Analyser à nouveau",
+    menuSupportItem = "Prières, Contact et Support"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
